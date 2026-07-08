@@ -1,0 +1,39 @@
+import { create } from 'zustand';
+import { PDF } from '../types';
+
+interface PDFState {
+  pdfs: PDF[];
+  currentPDF: PDF | null;
+  isLoading: boolean;
+  uploadProgress: number;
+  searchQuery: string;
+  setPDFs: (pdfs: PDF[]) => void;
+  setCurrentPDF: (pdf: PDF | null) => void;
+  addPDF: (pdf: PDF) => void;
+  removePDF: (id: string) => void;
+  updatePDF: (id: string, updates: Partial<PDF>) => void;
+  setLoading: (loading: boolean) => void;
+  setUploadProgress: (progress: number) => void;
+  setSearchQuery: (query: string) => void;
+}
+
+export const usePDFStore = create<PDFState>((set) => ({
+  pdfs: [],
+  currentPDF: null,
+  isLoading: false,
+  uploadProgress: 0,
+  searchQuery: '',
+
+  setPDFs: (pdfs) => set({ pdfs }),
+  setCurrentPDF: (pdf) => set({ currentPDF: pdf }),
+  addPDF: (pdf) => set((state) => ({ pdfs: [pdf, ...state.pdfs] })),
+  removePDF: (id) => set((state) => ({ pdfs: state.pdfs.filter((p) => p._id !== id) })),
+  updatePDF: (id, updates) =>
+    set((state) => ({
+      pdfs: state.pdfs.map((p) => (p._id === id ? { ...p, ...updates } : p)),
+      currentPDF: state.currentPDF?._id === id ? { ...state.currentPDF, ...updates } : state.currentPDF,
+    })),
+  setLoading: (isLoading) => set({ isLoading }),
+  setUploadProgress: (uploadProgress) => set({ uploadProgress }),
+  setSearchQuery: (searchQuery) => set({ searchQuery }),
+}));

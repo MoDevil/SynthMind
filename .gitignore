@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+.env
+*.log
+uploads/pdfs/*
+!uploads/pdfs/.gitkeep
+coverage/
+.DS_Store
+Thumbs.db
+*.tsbuildinfo

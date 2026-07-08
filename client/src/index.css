@@ -1,0 +1,145 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    @apply border-surface-700;
+  }
+
+  body {
+    @apply bg-surface-950 text-white font-sans antialiased;
+  }
+
+  ::-webkit-scrollbar {
+    @apply w-1.5 h-1.5;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-surface-700 rounded-full;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-surface-300;
+  }
+}
+
+@layer components {
+  .glass {
+    @apply bg-white/5 backdrop-blur-md border border-white/10;
+  }
+
+  .glass-dark {
+    @apply bg-surface-900/80 backdrop-blur-md border border-surface-700/50;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-medium text-sm
+           bg-brand-600 hover:bg-brand-500 text-white
+           transition-all duration-200 ease-out
+           shadow-lg shadow-brand-900/30
+           hover:shadow-brand-600/30 hover:scale-[1.02]
+           active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-medium text-sm
+           bg-surface-800 hover:bg-surface-700 text-surface-100
+           border border-surface-700 hover:border-surface-600
+           transition-all duration-200 ease-out
+           active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center gap-2 px-3 py-2 rounded-lg font-medium text-sm
+           text-surface-300 hover:text-white hover:bg-surface-800
+           transition-all duration-200 ease-out
+           active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-medium text-sm
+           bg-red-900/30 hover:bg-red-800/50 text-red-400 hover:text-red-300
+           border border-red-800/50 hover:border-red-700
+           transition-all duration-200 ease-out
+           active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .input-field {
+    @apply w-full px-4 py-3 rounded-xl
+           bg-surface-800 border border-surface-700
+           text-white placeholder-surface-300
+           focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20
+           transition-all duration-200;
+  }
+
+  .card {
+    @apply bg-surface-900 border border-surface-800 rounded-2xl;
+  }
+
+  .card-hover {
+    @apply card hover:border-brand-600/50 hover:bg-surface-800/50
+           transition-all duration-200 cursor-pointer;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium;
+  }
+
+  .badge-blue {
+    @apply badge bg-brand-900/50 text-brand-300 border border-brand-800/50;
+  }
+
+  .badge-green {
+    @apply badge bg-green-900/30 text-green-400 border border-green-800/50;
+  }
+
+  .badge-yellow {
+    @apply badge bg-yellow-900/30 text-yellow-400 border border-yellow-800/50;
+  }
+
+  .badge-red {
+    @apply badge bg-red-900/30 text-red-400 border border-red-800/50;
+  }
+
+  .section-title {
+    @apply text-2xl font-bold text-white;
+  }
+
+  .sidebar-item {
+    @apply flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
+           text-surface-300 hover:text-white hover:bg-surface-800
+           transition-all duration-200 cursor-pointer;
+  }
+
+  .sidebar-item-active {
+    @apply sidebar-item bg-brand-900/40 text-brand-300 hover:bg-brand-900/60 hover:text-brand-200;
+  }
+}
+
+/* react-pdf: size pages via the `width` prop — do not CSS-scale the canvas
+   or the text/annotation layers will misalign with the rendered page. */
+.react-pdf__Page {
+  display: flex;
+  justify-content: center;
+}
+
+.react-pdf__Page__textContent,
+.react-pdf__Page__annotations {
+  max-width: 100%;
+}
+
+/* ReactFlow dark mode */
+.react-flow__background {
+  background-color: transparent !important;
+}
+
+.react-flow__node {
+  font-family: 'Inter', sans-serif !important;
+}
+
+/* Smooth transitions */
+.page-enter {
+  animation: fadeIn 0.2s ease-out;
+}
