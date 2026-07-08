@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, MessageSquare, FileText, Network, Mic, Loader2, AlertCircle, Brain } from 'lucide-react';
+import { ArrowLeft, MessageSquare, FileText, Network, Mic, Brain, Loader2, AlertCircle } from 'lucide-react';
 import { pdfApi } from '../services/api';
 import { useToast } from '../components/Toast';
 import { Navbar } from '../components/Navbar';
@@ -9,15 +9,17 @@ import { ChatPanel } from '../components/study/ChatPanel';
 import { SummaryPanel } from '../components/study/SummaryPanel';
 import { MindMapPanel } from '../components/study/MindMapPanel';
 import { PodcastPanel } from '../components/study/PodcastPanel';
+import { QuizPanel } from '../components/study/QuizPanel';
 import { PDF } from '../types';
 
-type Tab = 'chat' | 'summary' | 'mindmap' | 'podcast';
+type Tab = 'chat' | 'summary' | 'mindmap' | 'podcast' | 'quiz';
 
 const TABS: { id: Tab; icon: typeof MessageSquare; label: string; color: string }[] = [
   { id: 'chat', icon: MessageSquare, label: 'Chat', color: 'text-brand-400' },
   { id: 'summary', icon: FileText, label: 'Summary', color: 'text-purple-400' },
   { id: 'mindmap', icon: Network, label: 'Mind Map', color: 'text-emerald-400' },
   { id: 'podcast', icon: Mic, label: 'Podcast', color: 'text-orange-400' },
+  { id: 'quiz', icon: Brain, label: 'Quiz', color: 'text-pink-400' },
 ];
 
 export function Study() {
@@ -131,9 +133,10 @@ export function Study() {
           {/* Panel content */}
           <div className="flex-1 overflow-hidden">
             {activeTab === 'chat' && <ChatPanel pdfId={pdfId!} />}
-            {activeTab === 'summary' && <SummaryPanel pdfId={pdfId!} />}
-            {activeTab === 'mindmap' && <MindMapPanel pdfId={pdfId!} />}
-            {activeTab === 'podcast' && <PodcastPanel pdfId={pdfId!} />}
+            {activeTab === 'summary' && <SummaryPanel pdfId={pdfId!} pdf={pdf} />}
+            {activeTab === 'mindmap' && <MindMapPanel pdfId={pdfId!} pdf={pdf} />}
+            {activeTab === 'podcast' && <PodcastPanel pdfId={pdfId!} pdf={pdf} />}
+            {activeTab === 'quiz' && <QuizPanel pdfId={pdfId!} pdf={pdf} />}
           </div>
         </div>
       </div>

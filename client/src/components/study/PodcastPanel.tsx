@@ -1,11 +1,12 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { Mic, Loader2, Play, Pause, SkipBack, SkipForward, Volume2 } from 'lucide-react';
-import { aiApi } from '../../services/api';
+import { aiApi, default as api } from '../../services/api';
 import { useToast } from '../Toast';
-import { PodcastLine } from '../../types';
+import { PodcastLine, PDF } from '../../types';
 
 interface PodcastPanelProps {
   pdfId: string;
+  pdf: PDF;
 }
 
 function ScriptLine({ line, isActive }: { line: PodcastLine; isActive: boolean }) {
@@ -23,27 +24,71 @@ function ScriptLine({ line, isActive }: { line: PodcastLine; isActive: boolean }
   );
 }
 
-export function PodcastPanel({ pdfId }: PodcastPanelProps) {
+export function PodcastPanel({ pdfId, pdf }: PodcastPanelProps) {
   const [script, setScript] = useState<PodcastLine[]>([]);
   const [loading, setLoading] = useState(false);
   const [generated, setGenerated] = useState(false);
   const [activeLineIndex, setActiveLineIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioAvailable, setAudioAvailable] = useState(false);
+  const [audioBlobUrl, setAudioBlobUrl] = useState<string | null>(null);
   const scriptRef = useRef<HTMLDivElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
   const { toast } = useToast();
+
+  // Auto-load cached podcast script + fetch audio blob
+  useEffect(() => {
+    if (pdf.cachedPodcastScript) {
+      try {
+        const lines = JSON.parse(pdf.cachedPodcastScript) as PodcastLine[];
+        if (lines.length > 0) {
+          setScript(lines);
+          setGenerated(true);
+          setAudioAvailable(true);
+
+          // Try to fetch pre-generated merged audio
+          const audioUrl = `/api/ai/podcast-audio/${pdfId}/stream`;
+          api.get(audioUrl, { responseType: 'blob' })
+            .then((audioRes) => {
+              const blob = audioRes.data as Blob;
+              const url = URL.createObjectURL(blob);
+              setAudioBlobUrl(url);
+            })
+            .catch(() => {
+              // Audio not available for this cached script
+            });
+        }
+      } catch {
+        // Invalid cache, ignore
+      }
+    }
+  }, [pdf.cachedPodcastScript, pdfId]);
 
   const generate = async () => {
     setLoading(true);
     setScript([]);
     setGenerated(false);
     setActiveLineIndex(0);
+    setAudioBlobUrl(null);
     try {
       const res = await aiApi.generatePodcast(pdfId);
-      const { script: lines, audioAvailable: hasAudio } = res.data.data;
+      const { script: lines, audioAvailable: hasAudio, audioUrl } = res.data.data;
       setScript(lines);
       setAudioAvailable(hasAudio);
       setGenerated(true);
+
+      // Pre-fetch merged audio with auth token, create blob URL
+      if (hasAudio && audioUrl) {
+        try {
+          const audioRes = await api.get(audioUrl, { responseType: 'blob' });
+          const blob = audioRes.data as Blob;
+          const url = URL.createObjectURL(blob);
+          setAudioBlobUrl(url);
+        } catch {
+          setAudioBlobUrl(null);
+        }
+      }
+
       if (!hasAudio) {
         toast('Script generated. Install edge-tts for audio: pip install edge-tts', 'info');
       }
@@ -54,6 +99,13 @@ export function PodcastPanel({ pdfId }: PodcastPanelProps) {
     }
   };
 
+  // Clean up blob URL on unmount
+  useEffect(() => {
+    return () => {
+      if (audioBlobUrl) URL.revokeObjectURL(audioBlobUrl);
+    };
+  }, [audioBlobUrl]);
+
   // Auto-scroll to active line
   useEffect(() => {
     if (scriptRef.current) {
@@ -62,8 +114,29 @@ export function PodcastPanel({ pdfId }: PodcastPanelProps) {
     }
   }, [activeLineIndex]);
 
+  // Audio playback via blob URL
+  const handleAudioEnded = useCallback(() => {
+    setIsPlaying(false);
+    setActiveLineIndex(0);
+  }, []);
+
+  const handleAudioTimeUpdate = useCallback(() => {
+    if (!audioRef.current || !audioBlobUrl) return;
+    // Sync highlight with audio progress (each segment ~= dialogue line)
+    const duration = audioRef.current.duration;
+    const currentTime = audioRef.current.currentTime;
+    if (duration > 0) {
+      const lineIndex = Math.min(
+        Math.floor((currentTime / duration) * script.length),
+        script.length - 1
+      );
+      setActiveLineIndex(lineIndex);
+    }
+  }, [audioBlobUrl, script.length]);
+
   // Text-based playback (highlight line by line when no audio)
   useEffect(() => {
+    if (audioBlobUrl) return; // Audio handles timing
     if (!isPlaying || !generated || script.length === 0) return;
     if (activeLineIndex >= script.length) {
       setIsPlaying(false);
@@ -77,7 +150,7 @@ export function PodcastPanel({ pdfId }: PodcastPanelProps) {
       setActiveLineIndex((i) => i + 1);
     }, Math.max(1500, duration));
     return () => clearTimeout(timer);
-  }, [isPlaying, activeLineIndex, generated, script]);
+  }, [isPlaying, activeLineIndex, generated, script, audioBlobUrl]);
 
   return (
     <div className="flex flex-col h-full">
@@ -122,13 +195,29 @@ export function PodcastPanel({ pdfId }: PodcastPanelProps) {
         )}
       </div>
 
+      {/* Hidden audio element for playback */}
+      {audioBlobUrl && (
+        <audio
+          ref={audioRef}
+          src={audioBlobUrl}
+          onEnded={handleAudioEnded}
+          onTimeUpdate={handleAudioTimeUpdate}
+          preload="auto"
+        />
+      )}
+
       {/* Player controls */}
       {generated && script.length > 0 && (
         <div className="p-4 border-t border-surface-800 space-y-3">
-          {!audioAvailable && (
+          {audioBlobUrl ? (
+            <div className="flex items-center gap-2 text-xs text-green-400 bg-green-900/20 rounded-lg px-3 py-2">
+              <Volume2 className="w-3.5 h-3.5" />
+              Audio ready — {script.length} segments
+            </div>
+          ) : (
             <div className="flex items-center gap-2 text-xs text-surface-500 bg-surface-800/50 rounded-lg px-3 py-2">
               <Volume2 className="w-3.5 h-3.5" />
-              Text-only mode. Install edge-tts for audio.
+              Text-only mode
             </div>
           )}
           <div className="flex items-center justify-center gap-4">
@@ -136,7 +225,21 @@ export function PodcastPanel({ pdfId }: PodcastPanelProps) {
               <SkipBack className="w-4 h-4" />
             </button>
             <button
-              onClick={() => { setIsPlaying(!isPlaying); if (!isPlaying && activeLineIndex >= script.length) setActiveLineIndex(0); }}
+              onClick={() => {
+                const playing = !isPlaying;
+                setIsPlaying(playing);
+                if (audioRef.current && audioBlobUrl) {
+                  if (playing) {
+                    audioRef.current.currentTime = (activeLineIndex / script.length) * audioRef.current.duration;
+                    audioRef.current.play().catch(() => {});
+                  } else {
+                    audioRef.current.pause();
+                  }
+                }
+                if (playing && activeLineIndex >= script.length) {
+                  setActiveLineIndex(0);
+                }
+              }}
               className="w-10 h-10 rounded-full bg-brand-600 hover:bg-brand-500 flex items-center justify-center transition-colors"
             >
               {isPlaying ? <Pause className="w-5 h-5 text-white" /> : <Play className="w-5 h-5 text-white ml-0.5" />}

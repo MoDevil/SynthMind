@@ -89,4 +89,5 @@ export const aiApi = {
     api.post('/ai/summary', { pdfId, type }),
   generateMindMap: (pdfId: string) => api.post('/ai/mindmap', { pdfId }),
   generatePodcast: (pdfId: string) => api.post('/ai/podcast', { pdfId }),
+  generateQuiz: (pdfId: string, count?: number) => api.post('/ai/quiz', { pdfId, count }),
 };

@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { FileText, Loader2, RefreshCw } from 'lucide-react';
 import { aiApi } from '../../services/api';
 import { useToast } from '../Toast';
-import { SummaryType } from '../../types';
+import { SummaryType, PDF } from '../../types';
 
 interface SummaryPanelProps {
   pdfId: string;
+  pdf: PDF;
 }
 
 const SUMMARY_TYPES: { type: SummaryType; label: string; desc: string }[] = [
@@ -14,11 +15,28 @@ const SUMMARY_TYPES: { type: SummaryType; label: string; desc: string }[] = [
   { type: 'bullet', label: 'Bullet Points', desc: 'Structured list' },
 ];
 
-export function SummaryPanel({ pdfId }: SummaryPanelProps) {
+export function SummaryPanel({ pdfId, pdf }: SummaryPanelProps) {
   const [summaryType, setSummaryType] = useState<SummaryType>('detailed');
   const [summary, setSummary] = useState('');
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
+
+  // Map summary type to its cache key
+  const cacheKey: Record<SummaryType, keyof PDF> = {
+    short: 'cachedSummaryShort',
+    detailed: 'cachedSummaryDetailed',
+    bullet: 'cachedSummaryBullet',
+  };
+
+  // Load cached summary on mount and type change
+  useEffect(() => {
+    const cached = pdf[cacheKey[summaryType]] as string | undefined;
+    if (cached) {
+      setSummary(cached);
+    } else {
+      setSummary('');
+    }
+  }, [summaryType, pdf]);
 
   const generate = async () => {
     setLoading(true);
@@ -61,7 +79,7 @@ export function SummaryPanel({ pdfId }: SummaryPanelProps) {
 
         <button onClick={generate} disabled={loading} className="btn-primary w-full justify-center">
           {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-          {loading ? 'Generating...' : 'Generate Summary'}
+          {loading ? 'Generating...' : summary ? 'Regenerate' : 'Generate Summary'}
         </button>
 
         {loading && (

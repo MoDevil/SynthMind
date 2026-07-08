@@ -256,7 +256,13 @@ export async function generatePodcast(req: AuthRequest, res: Response, next: Nex
           segmentPaths.push(segPath);
         }
 
-        audioUrl = `/api/ai/podcast-audio/${pdfId}`;
+        // Merge all segments into a single MP3 for easy playback
+        const mergedPath = path.join(audioDir, `${pdfId}-merged.mp3`);
+        const mergedBuffers = segmentPaths.map(sp => fs.readFileSync(sp));
+        fs.writeFileSync(mergedPath, Buffer.concat(mergedBuffers));
+        logger.info(`[TTS] Merged ${segmentPaths.length} segments into single file`);
+
+        audioUrl = `/api/ai/podcast-audio/${pdfId}/stream`;
         const manifestPath = path.join(audioDir, `${pdfId}-manifest.json`);
         fs.writeFileSync(manifestPath, JSON.stringify({ segments: segmentPaths, lines }));
         logger.info(`[TTS] Audio generation complete for ${pdfId}`);
@@ -281,13 +287,21 @@ export async function generatePodcast(req: AuthRequest, res: Response, next: Nex
 export async function servePodcastSegment(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   try {
     const { pdfId } = req.params;
-    const { seg } = req.query;
     const audioDir = path.resolve(env.UPLOAD_DIR, '../podcasts');
-    const manifestPath = path.join(audioDir, `${pdfId}-manifest.json`);
+    const mergedPath = path.join(audioDir, `${pdfId}-merged.mp3`);
 
+    if (fs.existsSync(mergedPath)) {
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Accept-Ranges', 'bytes');
+      return void res.sendFile(mergedPath);
+    }
+
+    // Fallback to manifest-based segment serving
+    const manifestPath = path.join(audioDir, `${pdfId}-manifest.json`);
     if (!fs.existsSync(manifestPath)) return next(createError('Podcast audio not found', 404));
 
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+    const { seg } = req.query;
     const segIndex = parseInt(seg as string || '0', 10);
     const segPath = manifest.segments[segIndex];
 
@@ -295,6 +309,77 @@ export async function servePodcastSegment(req: AuthRequest, res: Response, next:
 
     res.setHeader('Content-Type', 'audio/mpeg');
     res.sendFile(segPath);
+  } catch (error) { next(error); }
+}
+
+// ─── Practice Quiz ────────────────────────────────────────────────────────────
+
+export async function generateQuiz(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const userId = req.user!._id.toString();
+    const { pdfId, count = 5 } = req.body;
+    if (!pdfId) return next(createError('pdfId is required', 400));
+
+    const questionCount = Math.max(5, Math.min(20, Math.round(count)));
+
+    const pdf = await getPDFWithText(pdfId, userId);
+
+    // Cache check (only for default count to avoid cache bloat)
+    if (questionCount === 5 && pdf.cachedQuizQuestions) {
+      logger.debug(`[Quiz] Cache hit for ${pdfId}`);
+      return void res.json({
+        success: true,
+        data: { questions: JSON.parse(pdf.cachedQuizQuestions), cached: true },
+      });
+    }
+
+    const text = pdf.extractedText.slice(0, 20000);
+    const response = await providerChain.chat(
+      [
+        {
+          role: 'system',
+          content: `You are an expert quiz generator. Create practice questions from the document.
+Output ONLY a valid JSON array of question objects. No markdown, no explanation, only JSON.
+
+Each object must have:
+{
+  "id": "q1",
+  "question": "The question text?",
+  "options": ["A) option1", "B) option2", "C) option3", "D) option4"],
+  "correctAnswer": "A",
+  "explanation": "Brief explanation of why this is correct"
+}
+
+Generate ${questionCount} questions covering the most important concepts from the document.
+Make questions challenging but fair — test understanding, not trivia.
+Include a mix of definition, application, and reasoning questions.`,
+        },
+        {
+          role: 'user',
+          content: `Generate practice quiz questions from this document:\n\n${text}`,
+        },
+      ],
+      { temperature: 0.3, maxTokens: Math.min(3000 + questionCount * 200, 8000) }
+    );
+
+    let questions;
+    try {
+      let raw = response.content.trim();
+      if (raw.startsWith('```')) raw = raw.replace(/^```[a-z]*\n?/, '').replace(/\n?```$/, '');
+      questions = JSON.parse(raw);
+    } catch {
+      return next(createError('AI returned invalid quiz format. Please try again.', 500));
+    }
+
+    // Cache only the default 5-question version
+    if (questionCount === 5) {
+      await PDF.findByIdAndUpdate(pdfId, { cachedQuizQuestions: JSON.stringify(questions) });
+    }
+
+    res.json({
+      success: true,
+      data: { questions, providerUsed: response.providerUsed },
+    });
   } catch (error) { next(error); }
 }
 

@@ -19,6 +19,14 @@ export interface PDF {
   errorMessage?: string;
   createdAt: string;
   updatedAt: string;
+
+  // Cached AI artifacts (persisted in DB)
+  cachedSummaryShort?: string;
+  cachedSummaryDetailed?: string;
+  cachedSummaryBullet?: string;
+  cachedMindMap?: string;
+  cachedPodcastScript?: string;
+  cachedQuizQuestions?: string;
 }
 
 // Chat types
@@ -36,6 +44,15 @@ export interface MindMapNode {
   id: string;
   label: string;
   children: MindMapNode[];
+}
+
+// Quiz types
+export interface QuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctAnswer: string;
+  explanation: string;
 }
 
 // Podcast types

@@ -2,26 +2,23 @@ import axios from 'axios';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
 
-const HF_EMBED_URL = `https://api-inference.huggingface.co/models/${env.EMBEDDING_MODEL}`;
+const GEMINI_EMBED_URL = 'https://generativelanguage.googleapis.com/v1/models/gemini-embedding-001:embedContent';
 
 /**
- * Get embedding vector for a text string using HuggingFace Inference API.
- * Returns a flat number[] of length EMBEDDING_DIM (384 for MiniLM).
+ * Get embedding vector for a text string using Gemini Embedding API.
+ * Returns a flat number[] of length 3072.
  */
 export async function embedText(text: string): Promise<number[]> {
-  const cleanText = text.trim().slice(0, 512); // MiniLM max input
+  const cleanText = text.trim().slice(0, 2048);
   const response = await axios.post(
-    HF_EMBED_URL,
-    { inputs: cleanText },
+    `${GEMINI_EMBED_URL}?key=${env.GEMINI_API_KEY}`,
     {
-      headers: { Authorization: `Bearer ${env.HUGGINGFACE_API_KEY}` },
-      timeout: 30_000,
-    }
+      model: 'models/gemini-embedding-001',
+      content: { parts: [{ text: cleanText }] },
+    },
+    { timeout: 30_000 }
   );
-  // HF returns nested array for batch or flat array for single — normalize
-  const data = response.data;
-  if (Array.isArray(data[0])) return data[0] as number[];
-  return data as number[];
+  return response.data.embedding.values as number[];
 }
 
 /**

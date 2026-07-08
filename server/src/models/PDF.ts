@@ -51,6 +51,7 @@ export interface IPDF extends Document {
   cachedMindMap?: string;       // JSON string
   cachedPodcastOutline?: string;
   cachedPodcastScript?: string; // JSON string (PodcastLine[])
+  cachedQuizQuestions?: string; // JSON string (QuizQuestion[])
 
   createdAt: Date;
   updatedAt: Date;
@@ -112,6 +113,7 @@ const pdfSchema = new Schema<IPDF>(
     cachedMindMap:         String,
     cachedPodcastOutline:  String,
     cachedPodcastScript:   String,
+    cachedQuizQuestions:   String,
   },
   { timestamps: true }
 );

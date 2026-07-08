@@ -55,9 +55,9 @@ export const env = {
   OPENROUTER_BASE_URL: optional('OPENROUTER_BASE_URL', 'https://openrouter.ai/api/v1'),
   OPENROUTER_MODEL: optional('OPENROUTER_MODEL', 'deepseek/deepseek-chat'),
 
-  // Embedding model (HuggingFace feature-extraction)
-  EMBEDDING_MODEL: optional('EMBEDDING_MODEL', 'sentence-transformers/all-MiniLM-L6-v2'),
-  EMBEDDING_DIM: parseInt(optional('EMBEDDING_DIM', '384'), 10),
+  // Embedding model (Gemini embedding-001)
+  EMBEDDING_MODEL: optional('EMBEDDING_MODEL', 'gemini-embedding-001'),
+  EMBEDDING_DIM: parseInt(optional('EMBEDDING_DIM', '3072'), 10),
 
   // RAG config
   CHUNK_TOKENS: parseInt(optional('CHUNK_TOKENS', '200'), 10),

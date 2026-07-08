@@ -18,13 +18,13 @@ async function extractChunkNotes(
     [
       {
         role: 'system',
-        content: `You are extracting teaching material from a document excerpt.
+        content: `You are extracting teaching material from a document excerpt for a podcast script.
 Output concise structured notes with:
 - Core concepts (with one-line definitions)
 - Key facts, numbers, dates
 - Surprising or counterintuitive points
-- Good analogy opportunities
-- Prerequisites a student needs to understand this
+- Good analogy opportunities — everyday situations a 16-year-old would relate to
+- Natural conversational hooks — interesting angles that spark discussion
 Keep it under 300 words. No fluff.`,
       },
       {
@@ -80,23 +80,33 @@ async function generateScript(outline: string): Promise<string> {
     [
       {
         role: 'system',
-        content: `You are writing a podcast script for an educational platform.
-Speakers: ALEX (curious, direct host) and MORGAN (precise expert who loves analogies).
+        content: `You are writing a podcast script for an educational platform in the style of Google's NotebookLM.
+
+Speakers: ALEX (curious, relatable host) and MORGAN (expert who makes things click with analogies).
+They are two smart friends having a genuine conversation — not a Q&A session.
 
 ABSOLUTE RULES — violations will break the audio pipeline:
 ✗ Never write "Great question!" "Excellent!" "Fascinating!" or any hollow filler
 ✗ Never have ALEX ask "Can you explain..." — ALEX makes observations, not interview questions
 ✗ No more than 3 consecutive lines from one speaker
-✗ Each line must be a SINGLE spoken sentence (no multi-sentence lines)
+✗ Each line should be 1-2 short spoken sentences (max 3)
+
+NOTEBOOKLM-STYLE CONVERSATION:
+✓ Start with a hook: "Okay so this paper is about X, and honestly it's wild"
+✓ Speakers finish each other's thoughts and build on previous points
+✓ Natural reactions: "Oh interesting", "Wait, so what you're saying is...", "Right, because..."
+✓ Mini-aha moments: "Oh I get it — so X is really just a fancy way of saying Y"
+✓ Occasional playful disagreement or pushing back for clarity
+✓ Seamless topic transitions — "That reminds me of..." or "So speaking of..."
+✓ End with a satisfying wrap-up: "So the big takeaway is..."
 
 REQUIRED ELEMENTS:
 ✓ Build intuition BEFORE introducing any formula or definition
 ✓ Every major concept gets one concrete real-world example
-✓ Mini-recap every 8-10 exchanges: "So far we've established that..."
-✓ At least one analogy that a 16-year-old would understand
+✓ Mini-recap every 8-10 exchanges
+✓ At least one analogy accessible to a 16-year-old
 ✓ Specific facts/numbers from the outline where available
-✓ Natural disagreement or nuance: "Actually, that's only part of the story..."
-✓ Progressive teaching: each exchange should build on the previous
+✓ Progressive teaching — each exchange builds on the previous
 
 FORMAT (strict — one line per exchange):
 [ALEX]: text here
