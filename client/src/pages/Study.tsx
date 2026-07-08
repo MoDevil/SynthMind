@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, MessageSquare, FileText, Network, Mic, Brain, Loader2, AlertCircle } from 'lucide-react';
 import { pdfApi } from '../services/api';
@@ -41,6 +41,12 @@ export function Study() {
       })
       .finally(() => setLoading(false));
   }, [pdfId, navigate, toast]);
+
+  // Keep parent pdf state in sync with generated artifacts so cached data
+  // survives tab switches without requiring a backend re-fetch.
+  const handleCacheUpdate = useCallback((key: string, value: string) => {
+    setPDF((prev) => prev ? { ...prev, [key]: value } : prev);
+  }, []);
 
   if (loading) {
     return (
@@ -133,10 +139,10 @@ export function Study() {
           {/* Panel content */}
           <div className="flex-1 overflow-hidden">
             {activeTab === 'chat' && <ChatPanel pdfId={pdfId!} />}
-            {activeTab === 'summary' && <SummaryPanel pdfId={pdfId!} pdf={pdf} />}
-            {activeTab === 'mindmap' && <MindMapPanel pdfId={pdfId!} pdf={pdf} />}
-            {activeTab === 'podcast' && <PodcastPanel pdfId={pdfId!} pdf={pdf} />}
-            {activeTab === 'quiz' && <QuizPanel pdfId={pdfId!} pdf={pdf} />}
+            {activeTab === 'summary' && <SummaryPanel pdfId={pdfId!} pdf={pdf} onCacheUpdate={handleCacheUpdate} />}
+            {activeTab === 'mindmap' && <MindMapPanel pdfId={pdfId!} pdf={pdf} onCacheUpdate={handleCacheUpdate} />}
+            {activeTab === 'podcast' && <PodcastPanel pdfId={pdfId!} pdf={pdf} onCacheUpdate={handleCacheUpdate} />}
+            {activeTab === 'quiz' && <QuizPanel pdfId={pdfId!} pdf={pdf} onCacheUpdate={handleCacheUpdate} />}
           </div>
         </div>
       </div>

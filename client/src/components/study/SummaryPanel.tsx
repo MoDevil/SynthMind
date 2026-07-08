@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
-import { FileText, Loader2, RefreshCw } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { FileText, Loader2, RefreshCw, Maximize2, Minimize2 } from 'lucide-react';
 import { aiApi } from '../../services/api';
 import { useToast } from '../Toast';
 import { SummaryType, PDF } from '../../types';
@@ -7,6 +9,7 @@ import { SummaryType, PDF } from '../../types';
 interface SummaryPanelProps {
   pdfId: string;
   pdf: PDF;
+  onCacheUpdate: (key: string, value: string) => void;
 }
 
 const SUMMARY_TYPES: { type: SummaryType; label: string; desc: string }[] = [
@@ -15,18 +18,18 @@ const SUMMARY_TYPES: { type: SummaryType; label: string; desc: string }[] = [
   { type: 'bullet', label: 'Bullet Points', desc: 'Structured list' },
 ];
 
-export function SummaryPanel({ pdfId, pdf }: SummaryPanelProps) {
+const cacheKey: Record<SummaryType, keyof PDF> = {
+  short: 'cachedSummaryShort',
+  detailed: 'cachedSummaryDetailed',
+  bullet: 'cachedSummaryBullet',
+};
+
+export function SummaryPanel({ pdfId, pdf, onCacheUpdate }: SummaryPanelProps) {
   const [summaryType, setSummaryType] = useState<SummaryType>('detailed');
   const [summary, setSummary] = useState('');
   const [loading, setLoading] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const { toast } = useToast();
-
-  // Map summary type to its cache key
-  const cacheKey: Record<SummaryType, keyof PDF> = {
-    short: 'cachedSummaryShort',
-    detailed: 'cachedSummaryDetailed',
-    bullet: 'cachedSummaryBullet',
-  };
 
   // Load cached summary on mount and type change
   useEffect(() => {
@@ -43,7 +46,9 @@ export function SummaryPanel({ pdfId, pdf }: SummaryPanelProps) {
     setSummary('');
     try {
       const res = await aiApi.summarize(pdfId, summaryType);
-      setSummary(res.data.data.summary);
+      const content = res.data.data.summary;
+      setSummary(content);
+      onCacheUpdate(cacheKey[summaryType] as string, content);
     } catch (err: any) {
       toast(err.response?.data?.message || 'Summary generation failed', 'error');
     } finally {
@@ -51,11 +56,30 @@ export function SummaryPanel({ pdfId, pdf }: SummaryPanelProps) {
     }
   };
 
+  const renderSummary = (text: string) => (
+    <div className="prose prose-sm prose-invert max-w-none">
+      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+        {text}
+      </ReactMarkdown>
+    </div>
+  );
+
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-2 px-4 py-3 border-b border-surface-800">
-        <FileText className="w-4 h-4 text-purple-400" />
-        <span className="text-sm font-medium text-white">Summary</span>
+      <div className="flex items-center justify-between px-4 py-3 border-b border-surface-800">
+        <div className="flex items-center gap-2">
+          <FileText className="w-4 h-4 text-purple-400" />
+          <span className="text-sm font-medium text-white">Summary</span>
+        </div>
+        {summary && !loading && (
+          <button
+            onClick={() => setFullscreen(true)}
+            className="btn-ghost py-1 px-2"
+            title="Open fullscreen"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       <div className="p-4 space-y-4 flex-1 overflow-y-auto">
@@ -91,9 +115,7 @@ export function SummaryPanel({ pdfId, pdf }: SummaryPanelProps) {
 
         {summary && !loading && (
           <div className="card p-5 animate-fade-in">
-            <div className="prose prose-sm prose-invert max-w-none">
-              <p className="text-surface-200 text-sm leading-relaxed whitespace-pre-wrap">{summary}</p>
-            </div>
+            {renderSummary(summary)}
           </div>
         )}
 
@@ -104,6 +126,29 @@ export function SummaryPanel({ pdfId, pdf }: SummaryPanelProps) {
           </div>
         )}
       </div>
+
+      {/* Fullscreen overlay */}
+      {fullscreen && summary && (
+        <div className="fixed inset-0 z-50 bg-surface-950 flex flex-col">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-surface-800 bg-surface-950/90 backdrop-blur-md">
+            <div className="flex items-center gap-2">
+              <FileText className="w-4 h-4 text-purple-400" />
+              <span className="text-sm font-medium text-white">Summary — Fullscreen</span>
+            </div>
+            <button onClick={() => setFullscreen(false)} className="btn-ghost py-1.5 px-3">
+              <Minimize2 className="w-4 h-4" />
+              Exit
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-8 max-w-3xl mx-auto w-full">
+            <div className="prose prose-lg prose-invert max-w-none">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {summary}
+              </ReactMarkdown>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -18,6 +18,7 @@ import { MindMapNode, PDF } from '../../types';
 interface MindMapPanelProps {
   pdfId: string;
   pdf: PDF;
+  onCacheUpdate: (key: string, value: string) => void;
 }
 
 interface LayoutNode {
@@ -94,7 +95,7 @@ function buildFlow(root: MindMapNode): { nodes: Node[]; edges: Edge[] } {
   return { nodes, edges };
 }
 
-export function MindMapPanel({ pdfId, pdf }: MindMapPanelProps) {
+export function MindMapPanel({ pdfId, pdf, onCacheUpdate }: MindMapPanelProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [loading, setLoading] = useState(false);
@@ -121,6 +122,8 @@ export function MindMapPanel({ pdfId, pdf }: MindMapPanelProps) {
     setLoading(true);
     try {
       const res = await aiApi.generateMindMap(pdfId);
+      const raw = JSON.stringify(res.data.data.mindMap);
+      onCacheUpdate('cachedMindMap', raw);
       const { nodes: n, edges: e } = buildFlow(res.data.data.mindMap);
       setNodes(n);
       setEdges(e);
@@ -130,7 +133,7 @@ export function MindMapPanel({ pdfId, pdf }: MindMapPanelProps) {
     } finally {
       setLoading(false);
     }
-  }, [pdfId, setNodes, setEdges, toast]);
+  }, [pdfId, setNodes, setEdges, toast, onCacheUpdate]);
 
   return (
     <div className="flex flex-col h-full">

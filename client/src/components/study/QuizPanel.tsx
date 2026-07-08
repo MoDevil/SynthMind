@@ -9,9 +9,10 @@ const QUESTION_COUNTS = [5, 10, 15, 20];
 interface QuizPanelProps {
   pdfId: string;
   pdf: PDF;
+  onCacheUpdate: (key: string, value: string) => void;
 }
 
-export function QuizPanel({ pdfId, pdf }: QuizPanelProps) {
+export function QuizPanel({ pdfId, pdf, onCacheUpdate }: QuizPanelProps) {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [loading, setLoading] = useState(false);
   const [generated, setGenerated] = useState(false);
@@ -43,6 +44,7 @@ export function QuizPanel({ pdfId, pdf }: QuizPanelProps) {
     try {
       const res = await aiApi.generateQuiz(pdfId, questionCount);
       setQuestions(res.data.data.questions);
+      onCacheUpdate('cachedQuizQuestions', JSON.stringify(res.data.data.questions));
       setGenerated(true);
     } catch (err: any) {
       toast(err.response?.data?.message || 'Quiz generation failed', 'error');

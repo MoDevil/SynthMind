@@ -262,7 +262,7 @@ export async function generatePodcast(req: AuthRequest, res: Response, next: Nex
         fs.writeFileSync(mergedPath, Buffer.concat(mergedBuffers));
         logger.info(`[TTS] Merged ${segmentPaths.length} segments into single file`);
 
-        audioUrl = `/api/ai/podcast-audio/${pdfId}/stream`;
+        audioUrl = `/ai/podcast-audio/${pdfId}/stream`;
         const manifestPath = path.join(audioDir, `${pdfId}-manifest.json`);
         fs.writeFileSync(manifestPath, JSON.stringify({ segments: segmentPaths, lines }));
         logger.info(`[TTS] Audio generation complete for ${pdfId}`);

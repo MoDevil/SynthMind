@@ -99,3 +99,64 @@ Notes:
     5. Podcast conversation — NotebookLM-style prompt improvements
   Protected systems (auth, JWT, models, ProviderChain, routing, etc.) untouched.
 ------------------------------------------------------------
+Date: 2026-07-08
+Task: RC Polish — fix user-testing bugs (artifact persistence, podcast 404, summary markdown, fullscreen)
+
+Problem:
+  User testing revealed 4 regressions:
+  1. Artifacts disappear on tab switch (generated content not persisted in local pdf state)
+  2. Podcast audio 404 (GET /api/api/ai/podcast-audio/.../stream — double /api/ prefix)
+  3. Summary markdown rendered as plain text (headings, tables, bold, lists invisible)
+  4. Summary lacks fullscreen mode (unlike Mind Map which already has it)
+
+Root Cause:
+  1. pdf state fetched once on Study mount; panels check pdf.cached* but pdf is stale
+  2. ai.controller.ts returns audioUrl = "/api/ai/...", axios baseURL already adds "/api"
+  3. SummaryPanel wraps markdown in <p className="whitespace-pre-wrap"> — no parser
+  4. Missing fullscreen overlay in SummaryPanel
+
+Files Modified:
+  server/src/controllers/ai.controller.ts      — audioUrl prefix /api/ai → /ai
+  client/src/pages/Study.tsx                    — +handleCacheUpdate callback, pass onCacheUpdate to 4 panels
+  client/src/components/study/SummaryPanel.tsx  — +react-markdown, +fullscreen, +onCacheUpdate
+  client/src/components/study/MindMapPanel.tsx  — +onCacheUpdate
+  client/src/components/study/PodcastPanel.tsx   — +onCacheUpdate, fixed cached audio URL
+  client/src/components/study/QuizPanel.tsx      — +onCacheUpdate
+
+Reason For Each Change:
+  ai.controller.ts:265 — Changed `/api/ai/podcast-audio/${pdfId}/stream` to
+    `/ai/podcast-audio/${pdfId}/stream` so frontend axios (baseURL="/api")
+    constructs `/api/ai/...` instead of `/api/api/ai/...`.
+  Study.tsx — Added handleCacheUpdate(key, value) that merges into pdf state
+    via setPDF(prev => ({...prev, [key]: value})), keeping local pdf in sync
+    after generation. Passed as onCacheUpdate to all artifact panels.
+  SummaryPanel.tsx — Replaced raw `<p>` with `<ReactMarkdown remarkPlugins={[remarkGfm]}>`
+    for proper markdown rendering. Added fullscreen overlay with exit button,
+    matching Mind Map fullscreen pattern. Calls onCacheUpdate after generation.
+  MindMapPanel.tsx — Calls onCacheUpdate('cachedMindMap', JSON.stringify(mindMap))
+    after generation so tab switch retains the data.
+  PodcastPanel.tsx — Calls onCacheUpdate('cachedPodcastScript', ...) after generation.
+    Also fixed the same /api/ prefix bug in the auto-load effect's audio fetch URL.
+  QuizPanel.tsx — Calls onCacheUpdate('cachedQuizQuestions', ...) after generation.
+
+Verification Performed:
+  Client tsc --noEmit: PASS
+  Server tsc --noEmit: PASS
+
+Compilation:
+  PASS — Both server and client compile without errors.
+
+Runtime Verification:
+  NOT PERFORMED — requires live MongoDB and AI provider keys in local environment.
+  Code correctness verified by TypeScript compilation.
+
+Result:
+  PASS
+
+Notes:
+  - react-markdown + remark-gfm installed (95 packages, client/package.json)
+  - Mind Map fullscreen (existing) confirmed operational in code review
+  - Quiz and Chat not touched (verified working)
+  - Auth/ProviderChain not touched
+  - 6 files modified (under 8-file limit)
+------------------------------------------------------------

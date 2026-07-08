@@ -7,6 +7,7 @@ import { PodcastLine, PDF } from '../../types';
 interface PodcastPanelProps {
   pdfId: string;
   pdf: PDF;
+  onCacheUpdate: (key: string, value: string) => void;
 }
 
 function ScriptLine({ line, isActive }: { line: PodcastLine; isActive: boolean }) {
@@ -24,7 +25,7 @@ function ScriptLine({ line, isActive }: { line: PodcastLine; isActive: boolean }
   );
 }
 
-export function PodcastPanel({ pdfId, pdf }: PodcastPanelProps) {
+export function PodcastPanel({ pdfId, pdf, onCacheUpdate }: PodcastPanelProps) {
   const [script, setScript] = useState<PodcastLine[]>([]);
   const [loading, setLoading] = useState(false);
   const [generated, setGenerated] = useState(false);
@@ -47,7 +48,7 @@ export function PodcastPanel({ pdfId, pdf }: PodcastPanelProps) {
           setAudioAvailable(true);
 
           // Try to fetch pre-generated merged audio
-          const audioUrl = `/api/ai/podcast-audio/${pdfId}/stream`;
+          const audioUrl = `/ai/podcast-audio/${pdfId}/stream`;
           api.get(audioUrl, { responseType: 'blob' })
             .then((audioRes) => {
               const blob = audioRes.data as Blob;
@@ -74,6 +75,7 @@ export function PodcastPanel({ pdfId, pdf }: PodcastPanelProps) {
       const res = await aiApi.generatePodcast(pdfId);
       const { script: lines, audioAvailable: hasAudio, audioUrl } = res.data.data;
       setScript(lines);
+      onCacheUpdate('cachedPodcastScript', JSON.stringify(lines));
       setAudioAvailable(hasAudio);
       setGenerated(true);
 
