@@ -153,47 +153,102 @@ export function chunkText(
 
 /**
  * Split text into chunks with page number tracking.
- * Pages are detected by form-feed characters (\x0C, \f) in the text.
- * Each chunk includes its source page range.
+ * Pages are detected in order of reliability:
+ *   1. Form-feed characters (\x0C, \f)
+ *   2. Regex markers: "--- Slide X ---", "--- Page X ---", "Page X of Y"
+ *   3. Fallback: entire text considered page 1
+ * Each chunk includes its source page number.
  */
 export function chunkTextWithPages(
   text: string,
   maxTokens = env.CHUNK_TOKENS,
   overlapTokens = env.CHUNK_OVERLAP_TOKENS
 ): Array<{ text: string; pageNumber: number | null }> {
-  // Detect page boundaries via form feeds
-  const hasFormFeeds = text.includes('\x0C') || text.includes('\f');
-  const pageTexts: Array<{ text: string; page: number }> = [];
-
-  if (hasFormFeeds) {
-    const separator = text.includes('\x0C') ? '\x0C' : '\f';
-    const pages = text.split(separator).filter(Boolean);
-    pages.forEach((pageText, i) => {
-      const cleaned = pageText.trim();
-      if (cleaned) pageTexts.push({ text: cleaned, page: i + 1 });
-    });
-  } else {
+  const pageTexts = detectPageBoundaries(text);
+  if (pageTexts.length === 0) {
     pageTexts.push({ text, page: 1 });
   }
 
   const result: Array<{ text: string; pageNumber: number | null }> = [];
-  let currentPage: number | null = null;
   let globalChunkIndex = 0;
 
   for (const { text: pageContent, page } of pageTexts) {
     const pageChunks = chunkText(pageContent, maxTokens, overlapTokens);
     for (const chunk of pageChunks) {
-      if (globalChunkIndex === 0) {
-        result.push({ text: chunk, pageNumber: page });
-        currentPage = page;
-      } else {
-        result.push({ text: chunk, pageNumber: page });
-      }
+      result.push({ text: chunk, pageNumber: page });
       globalChunkIndex++;
     }
   }
 
   return result;
+}
+
+function detectPageBoundaries(
+  text: string
+): Array<{ text: string; page: number }> {
+  // 1. Form-feed characters (most reliable)
+  if (text.includes('\x0C') || text.includes('\f')) {
+    const separator = text.includes('\x0C') ? '\x0C' : '\f';
+    const pages = text.split(separator).filter(Boolean);
+    const result: Array<{ text: string; page: number }> = [];
+    pages.forEach((pageText, i) => {
+      const cleaned = pageText.trim();
+      if (cleaned) result.push({ text: cleaned, page: i + 1 });
+    });
+    if (result.length > 0) {
+      logger.debug(`[Embeddings] Page boundaries via form-feeds: ${result.length} pages`);
+      return result;
+    }
+  }
+
+  // 2. Regex-based page/slide markers
+  const slideLines: number[] = [];
+  const lines = text.split('\n');
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+
+    // "--- Slide X ---" or "--- Page X ---"
+    const dashMatch = line.match(/^-{3,}\s*(?:Slide|Page)\s+(\d+)\s*-{3,}\s*$/);
+    if (dashMatch) {
+      slideLines.push(i);
+      continue;
+    }
+
+    // "Page X of Y"
+    const pageOfMatch = line.match(/^Page\s+(\d+)\s+of\s+\d+\s*$/i);
+    if (pageOfMatch) {
+      slideLines.push(i);
+      continue;
+    }
+
+    // "Slide X:" or "Slide X"
+    const slideMatch = line.match(/^Slide\s+(\d+)\s*[:.]?\s*$/i);
+    if (slideMatch) {
+      slideLines.push(i);
+      continue;
+    }
+  }
+
+  if (slideLines.length > 0) {
+    logger.debug(`[Embeddings] Page boundaries via regex: ${slideLines.length} markers`);
+    const result: Array<{ text: string; page: number }> = [];
+    const splitPoints = [...slideLines, lines.length];
+
+    for (let i = 0; i < splitPoints.length; i++) {
+      const start = i === 0 ? 0 : splitPoints[i - 1];
+      const end = splitPoints[i];
+      const pageContent = lines.slice(start, end).join('\n').trim();
+      if (pageContent) {
+        result.push({ text: pageContent, page: i + 1 });
+      }
+    }
+
+    if (result.length > 0) return result;
+  }
+
+  // 3. Fallback — no page boundaries detected
+  return [{ text, page: 1 }];
 }
 
 logger.debug(`[Embeddings] Model=${env.EMBEDDING_MODEL} dim=${env.EMBEDDING_DIM} topK=${env.RAG_TOP_K}`);

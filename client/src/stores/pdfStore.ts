@@ -1,12 +1,19 @@
 import { create } from 'zustand';
 import { PDF } from '../types';
 
+interface QuizState {
+  selectedAnswers: Record<string, string>;
+  showResults: boolean;
+  questionCount: number;
+}
+
 interface PDFState {
   pdfs: PDF[];
   currentPDF: PDF | null;
   isLoading: boolean;
   uploadProgress: number;
   searchQuery: string;
+  quizState: Record<string, QuizState>;
   setPDFs: (pdfs: PDF[]) => void;
   setCurrentPDF: (pdf: PDF | null) => void;
   addPDF: (pdf: PDF) => void;
@@ -15,6 +22,8 @@ interface PDFState {
   setLoading: (loading: boolean) => void;
   setUploadProgress: (progress: number) => void;
   setSearchQuery: (query: string) => void;
+  setQuizState: (pdfId: string, state: QuizState) => void;
+  clearQuizState: (pdfId: string) => void;
 }
 
 export const usePDFStore = create<PDFState>((set) => ({
@@ -23,6 +32,7 @@ export const usePDFStore = create<PDFState>((set) => ({
   isLoading: false,
   uploadProgress: 0,
   searchQuery: '',
+  quizState: {},
 
   setPDFs: (pdfs) => set({ pdfs }),
   setCurrentPDF: (pdf) => set({ currentPDF: pdf }),
@@ -36,4 +46,11 @@ export const usePDFStore = create<PDFState>((set) => ({
   setLoading: (isLoading) => set({ isLoading }),
   setUploadProgress: (uploadProgress) => set({ uploadProgress }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
+  setQuizState: (pdfId, state) =>
+    set((prev) => ({ quizState: { ...prev.quizState, [pdfId]: state } })),
+  clearQuizState: (pdfId) =>
+    set((prev) => {
+      const { [pdfId]: _, ...rest } = prev.quizState;
+      return { quizState: rest };
+    }),
 }));

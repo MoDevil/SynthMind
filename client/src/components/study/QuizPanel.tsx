@@ -3,6 +3,7 @@ import { Brain, Loader2, RefreshCw, CheckCircle, XCircle, HelpCircle } from 'luc
 import { aiApi } from '../../services/api';
 import { useToast } from '../Toast';
 import { QuizQuestion, PDF } from '../../types';
+import { usePDFStore } from '../../stores/pdfStore';
 
 const QUESTION_COUNTS = [5, 10, 15, 20];
 
@@ -16,10 +17,24 @@ export function QuizPanel({ pdfId, pdf, onCacheUpdate }: QuizPanelProps) {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [loading, setLoading] = useState(false);
   const [generated, setGenerated] = useState(false);
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
-  const [showResults, setShowResults] = useState(false);
-  const [questionCount, setQuestionCount] = useState(5);
+
+  const quizState = usePDFStore((s) => s.quizState[pdfId]);
+  const setQuizState = usePDFStore((s) => s.setQuizState);
+
+  const selectedAnswers = quizState?.selectedAnswers ?? {};
+  const showResults = quizState?.showResults ?? false;
+  const questionCount = quizState?.questionCount ?? 5;
+
   const { toast } = useToast();
+
+  const persist = (overrides: Partial<typeof quizState>) => {
+    setQuizState(pdfId, {
+      selectedAnswers,
+      showResults,
+      questionCount,
+      ...overrides,
+    });
+  };
 
   // Auto-load cached quiz
   useEffect(() => {
@@ -39,8 +54,7 @@ export function QuizPanel({ pdfId, pdf, onCacheUpdate }: QuizPanelProps) {
   const generate = async () => {
     setLoading(true);
     setQuestions([]);
-    setSelectedAnswers({});
-    setShowResults(false);
+    persist({ selectedAnswers: {}, showResults: false });
     try {
       const res = await aiApi.generateQuiz(pdfId, questionCount);
       setQuestions(res.data.data.questions);
@@ -55,7 +69,7 @@ export function QuizPanel({ pdfId, pdf, onCacheUpdate }: QuizPanelProps) {
 
   const selectAnswer = (questionId: string, option: string) => {
     if (showResults) return;
-    setSelectedAnswers((prev) => ({ ...prev, [questionId]: option }));
+    persist({ selectedAnswers: { ...selectedAnswers, [questionId]: option } });
   };
 
   const score = showResults
@@ -92,7 +106,7 @@ export function QuizPanel({ pdfId, pdf, onCacheUpdate }: QuizPanelProps) {
               {QUESTION_COUNTS.map((n) => (
                 <button
                   key={n}
-                  onClick={() => setQuestionCount(n)}
+                  onClick={() => persist({ questionCount: n })}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all
                     ${questionCount === n
                       ? 'bg-pink-600 text-white'
@@ -178,7 +192,7 @@ export function QuizPanel({ pdfId, pdf, onCacheUpdate }: QuizPanelProps) {
             })}
 
             {!showResults && Object.keys(selectedAnswers).length === questions.length && (
-              <button onClick={() => setShowResults(true)} className="btn-primary w-full justify-center">
+              <button onClick={() => persist({ showResults: true })} className="btn-primary w-full justify-center">
                 <CheckCircle className="w-4 h-4" />
                 Show Results
               </button>

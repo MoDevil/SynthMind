@@ -40,6 +40,10 @@ async function generateScript(pdfText: string, pdfTitle: string): Promise<string
         role: 'system',
         content: `Write a podcast script between two friends, ALEX and MORGAN, having a genuine conversation about the document below.
 
+OUTPUT FORMAT — strictly this format, one line per utterance:
+[ALEX]: spoken line here
+[MORGAN]: spoken line here
+
 STYLE — Socratic and natural:
 - They are trying to UNDERSTAND the material together, not present it
 - ALEX is sharp but skeptical — asks "why", "how", "wait, but what about..."
@@ -68,7 +72,7 @@ Keep it tight. Every line should advance understanding or reveal something.`,
       },
       {
         role: 'user',
-        content: `Document: "${pdfTitle}"\n\n${pdfText.slice(0, 12000)}`,
+        content: `Document: "${pdfTitle}"\n\n${pdfText.slice(0, 9000)}`,
       },
     ],
     { temperature: 0.8, maxTokens: 4096 }
@@ -76,18 +80,54 @@ Keep it tight. Every line should advance understanding or reveal something.`,
   return response.content;
 }
 
-export function parsePodcastScript(raw: string): PodcastLine[] {
-  const lines = raw.split('\n').filter((l) => l.trim());
-  const result: PodcastLine[] = [];
+function stripMarkdownCodeBlocks(raw: string): string {
+  return raw.replace(/```[\w]*\n?/g, '').replace(/~~~[\w]*\n?/g, '');
+}
 
+function stripLeadingJunk(lines: string[]): string[] {
+  const firstDialogueIdx = lines.findIndex(
+    (l) => /^\[?(ALEX|MORGAN|HOST|EXPERT)\]?:/.test(l.trim())
+  );
+  if (firstDialogueIdx > 0) {
+    return lines.slice(firstDialogueIdx);
+  }
+  return lines;
+}
+
+function parseLines(lines: string[], regex: RegExp): PodcastLine[] {
+  const result: PodcastLine[] = [];
   for (const line of lines) {
-    const match = line.match(/^\[(ALEX|MORGAN|HOST|EXPERT)\]:\s*(.+)/);
+    const match = line.trim().match(regex);
     if (!match) continue;
-    const speaker = (match[1] === 'HOST' || match[1] === 'ALEX') ? 'ALEX' : 'MORGAN';
+    const speakerLabel = match[1];
+    const speaker = (speakerLabel === 'HOST' || speakerLabel === 'EXPERT' || speakerLabel === 'ALEX') ? 'ALEX' : 'MORGAN';
     result.push({ speaker, text: match[2].trim() });
   }
-
   return result;
+}
+
+export function parsePodcastScript(raw: string): PodcastLine[] {
+  const cleaned = stripMarkdownCodeBlocks(raw);
+  let lines = cleaned.split('\n').filter((l) => l.trim());
+  lines = stripLeadingJunk(lines);
+
+  // Primary format: [ALEX]: text or [MORGAN]: text
+  let result = parseLines(lines, /^\[(ALEX|MORGAN|HOST|EXPERT)\]:\s*(.+)/);
+  if (result.length >= 3) return result;
+
+  // Fallback 1: ALEX: text or MORGAN: text (no brackets)
+  result = parseLines(lines, /^(ALEX|MORGAN|HOST|EXPERT):\s*(.+)/);
+  if (result.length >= 3) return result;
+
+  // Fallback 2: **ALEX**: text or - ALEX: text
+  result = parseLines(lines, /^(?:\*\*|-|–)\s*(ALEX|MORGAN|HOST|EXPERT)\s*(?::|–)\s*(.+)/);
+  if (result.length >= 3) return result;
+
+  // Fallback 3: any remaining line with speaker label + text (lax)
+  result = parseLines(lines, /(ALEX|MORGAN|HOST|EXPERT)\s*[:–]\s*(.+)/);
+  if (result.length >= 3) return result;
+
+  return [];
 }
 
 export async function buildPodcastPipeline(
@@ -109,13 +149,17 @@ export async function buildPodcastPipeline(
   logger.info(`[Podcast] Notes extracted: ${notesArray.length}`);
 
   const contextNotes = notesArray.join('\n\n');
-  const combinedText = `Document: ${pdfTitle}\n\nKey excerpts:\n${contextNotes.slice(0, 6000)}\n\n${pdfText.slice(0, 8000)}`;
+  const combinedText = `Document: ${pdfTitle}\n\nKey excerpts:\n${contextNotes.slice(0, 5000)}\n\n${pdfText.slice(0, 6000)}`;
 
   const rawScript = await generateScript(combinedText, pdfTitle);
-  logger.info(`[Podcast] Script generated`);
+  logger.info(`[Podcast] Raw script (first 300 chars): ${rawScript.slice(0, 300).replace(/\n/g, '\\n')}`);
 
   const lines = parsePodcastScript(rawScript);
   logger.info(`[Podcast] Parsed ${lines.length} dialogue lines`);
+
+  if (lines.length < 3) {
+    logger.error(`[Podcast] Parser yielded only ${lines.length} lines — raw length=${rawScript.length}`);
+  }
 
   return lines;
 }
