@@ -7,8 +7,6 @@ export interface PodcastLine {
   text: string;
 }
 
-// ─── Stage 1: Per-chunk educational notes ───────────────────────────────────
-
 async function extractChunkNotes(
   chunk: string,
   chunkIndex: number,
@@ -18,14 +16,12 @@ async function extractChunkNotes(
     [
       {
         role: 'system',
-        content: `You are extracting teaching material from a document excerpt for a podcast script.
-Output concise structured notes with:
-- Core concepts (with one-line definitions)
+        content: `Extract teaching material for a podcast script. Output concise notes:
+- Core concepts with definitions
 - Key facts, numbers, dates
-- Surprising or counterintuitive points
-- Good analogy opportunities — everyday situations a 16-year-old would relate to
-- Natural conversational hooks — interesting angles that spark discussion
-Keep it under 300 words. No fluff.`,
+- Confusing or tricky points students struggle with
+- Good analogies or examples
+- Natural discussion hooks`,
       },
       {
         role: 'user',
@@ -37,133 +33,71 @@ Keep it under 300 words. No fluff.`,
   return response.content;
 }
 
-// ─── Stage 2: Build merged lecture outline ───────────────────────────────────
-
-async function buildLectureOutline(
-  notes: string[],
-  pdfTitle: string
-): Promise<string> {
-  const mergedNotes = notes
-    .map((n, i) => `=== Section ${i + 1} Notes ===\n${n}`)
-    .join('\n\n');
-
+async function generateScript(pdfText: string, pdfTitle: string): Promise<string> {
   const response = await providerChain.chat(
     [
       {
         role: 'system',
-        content: `You are a curriculum designer creating a podcast lecture outline.
-Merge the section notes into a single coherent lecture structure.
-Format:
-TITLE: [compelling educational podcast title]
-LEARNING_GOALS: [3-4 bullet points]
-SECTIONS:
-  1. [Section name] — [1-2 sentence teaching plan + 1 analogy idea]
-  2. ...
-KEY_EXAMPLES: [3-5 concrete examples to use]
-CLOSING_INSIGHT: [one "aha moment" to end with]
-Be specific. Use actual content from the notes.`,
+        content: `Write a podcast script between two friends, ALEX and MORGAN, having a genuine conversation about the document below.
+
+STYLE — Socratic and natural:
+- They are trying to UNDERSTAND the material together, not present it
+- ALEX is sharp but skeptical — asks "why", "how", "wait, but what about..."
+- MORGAN is the intuitive explainer — finds analogies, clarifies confusion
+- They go back and forth naturally, not in predictable A/B patterns
+- They sometimes talk over each other, have "aha" moments, or change their mind
+- Sometimes one speaker goes quiet while the other elaborates
+- They use everyday language: "Right", "Exactly", "Hmm", "But here's the thing"
+- Wit and mild humor are welcome when appropriate
+
+ABSOLUTE RULES:
+- NO "Great question!" "Excellent point" or similar filler reactions
+- NO reading the document or slide content aloud
+- NO predictable turn-taking (avoid A/B/A/B patterns)
+- Each line = 1-3 short sentences (under 30 words generally)
+- Total: 25-30 exchanges (50-60 lines) for a ~10-12 minute conversation
+- No more than 3 consecutive lines from the same speaker
+
+THE STRUCTURE:
+1. Hook: What makes this interesting? Start somewhere specific and surprising, not "today we'll discuss..."
+2. Explore: Build understanding piece by piece — ALEX pushes back, MORGAN finds analogies
+3. Connect: Link concepts to familiar ideas or earlier parts of the conversation
+4. Wrap: One clear takeaway that feels earned
+
+Keep it tight. Every line should advance understanding or reveal something.`,
       },
       {
         role: 'user',
-        content: `Document: "${pdfTitle}"\n\n${mergedNotes.slice(0, 8000)}`,
+        content: `Document: "${pdfTitle}"\n\n${pdfText.slice(0, 12000)}`,
       },
     ],
-    { temperature: 0.3, maxTokens: 1024 }
+    { temperature: 0.8, maxTokens: 4096 }
   );
   return response.content;
 }
-
-// ─── Stage 3: Generate podcast script from outline ───────────────────────────
-
-async function generateScript(outline: string): Promise<string> {
-  const response = await providerChain.chat(
-    [
-      {
-        role: 'system',
-        content: `You are writing a podcast script for an educational platform in the style of Google's NotebookLM.
-
-Speakers: ALEX (curious, relatable host) and MORGAN (expert who makes things click with analogies).
-They are two smart friends having a genuine conversation — not a Q&A session.
-
-ABSOLUTE RULES — violations will break the audio pipeline:
-✗ Never write "Great question!" "Excellent!" "Fascinating!" or any hollow filler
-✗ Never have ALEX ask "Can you explain..." — ALEX makes observations, not interview questions
-✗ No more than 3 consecutive lines from one speaker
-✗ Each line should be 1-2 short spoken sentences (max 3)
-
-NOTEBOOKLM-STYLE CONVERSATION:
-✓ Start with a hook: "Okay so this paper is about X, and honestly it's wild"
-✓ Speakers finish each other's thoughts and build on previous points
-✓ Natural reactions: "Oh interesting", "Wait, so what you're saying is...", "Right, because..."
-✓ Mini-aha moments: "Oh I get it — so X is really just a fancy way of saying Y"
-✓ Occasional playful disagreement or pushing back for clarity
-✓ Seamless topic transitions — "That reminds me of..." or "So speaking of..."
-✓ End with a satisfying wrap-up: "So the big takeaway is..."
-
-REQUIRED ELEMENTS:
-✓ Build intuition BEFORE introducing any formula or definition
-✓ Every major concept gets one concrete real-world example
-✓ Mini-recap every 8-10 exchanges
-✓ At least one analogy accessible to a 16-year-old
-✓ Specific facts/numbers from the outline where available
-✓ Progressive teaching — each exchange builds on the previous
-
-FORMAT (strict — one line per exchange):
-[ALEX]: text here
-[MORGAN]: text here
-
-Aim for 35-45 exchanges (70-90 lines). This becomes a ~15-20 minute podcast.`,
-      },
-      {
-        role: 'user',
-        content: `Generate the podcast script based on this outline:\n\n${outline}`,
-      },
-    ],
-    { temperature: 0.75, maxTokens: 4096 }
-  );
-  return response.content;
-}
-
-// ─── Parser ─────────────────────────────────────────────────────────────────
 
 export function parsePodcastScript(raw: string): PodcastLine[] {
   const lines = raw.split('\n').filter((l) => l.trim());
   const result: PodcastLine[] = [];
 
   for (const line of lines) {
-    const alexMatch = line.match(/^\[ALEX\]:\s*(.+)/);
-    const morganMatch = line.match(/^\[MORGAN\]:\s*(.+)/);
-    // Also handle legacy HOST/EXPERT format
-    const hostMatch = line.match(/^\[HOST\]:\s*(.+)/);
-    const expertMatch = line.match(/^\[EXPERT\]:\s*(.+)/);
-
-    if (alexMatch) result.push({ speaker: 'ALEX', text: alexMatch[1].trim() });
-    else if (morganMatch) result.push({ speaker: 'MORGAN', text: morganMatch[1].trim() });
-    else if (hostMatch) result.push({ speaker: 'ALEX', text: hostMatch[1].trim() });
-    else if (expertMatch) result.push({ speaker: 'MORGAN', text: expertMatch[1].trim() });
+    const match = line.match(/^\[(ALEX|MORGAN|HOST|EXPERT)\]:\s*(.+)/);
+    if (!match) continue;
+    const speaker = (match[1] === 'HOST' || match[1] === 'ALEX') ? 'ALEX' : 'MORGAN';
+    result.push({ speaker, text: match[2].trim() });
   }
 
   return result;
 }
 
-// ─── Main pipeline ───────────────────────────────────────────────────────────
-
-/**
- * Full podcast generation pipeline:
- * Text → chunks → notes (queued) → outline → script → PodcastLine[]
- */
 export async function buildPodcastPipeline(
   pdfText: string,
   pdfTitle: string
 ): Promise<PodcastLine[]> {
-  // Chunk with larger windows for podcast (more context per chunk)
   const chunks = chunkText(pdfText, 500, 50);
+  const selected = selectRepresentativeChunks(chunks, 4);
+  logger.info(`[Podcast] ${chunks.length} chunks → ${selected.length} selected`);
 
-  // Limit to 6 chunks to cap cost; select evenly distributed
-  const selected = selectRepresentativeChunks(chunks, 6);
-  logger.info(`[Podcast] ${chunks.length} chunks → ${selected.length} selected for notes`);
-
-  // Stage 1: extract notes with concurrency=2 to avoid rate limits
   const notesArray: string[] = [];
   for (let i = 0; i < selected.length; i += 2) {
     const batch = selected.slice(i, i + 2);
@@ -172,15 +106,13 @@ export async function buildPodcastPipeline(
     );
     notesArray.push(...batchNotes);
   }
-  logger.info(`[Podcast] Stage 1 complete: ${notesArray.length} notes extracted`);
+  logger.info(`[Podcast] Notes extracted: ${notesArray.length}`);
 
-  // Stage 2: merge into outline
-  const outline = await buildLectureOutline(notesArray, pdfTitle);
-  logger.info(`[Podcast] Stage 2 complete: outline built`);
+  const contextNotes = notesArray.join('\n\n');
+  const combinedText = `Document: ${pdfTitle}\n\nKey excerpts:\n${contextNotes.slice(0, 6000)}\n\n${pdfText.slice(0, 8000)}`;
 
-  // Stage 3: generate script
-  const rawScript = await generateScript(outline);
-  logger.info(`[Podcast] Stage 3 complete: script generated`);
+  const rawScript = await generateScript(combinedText, pdfTitle);
+  logger.info(`[Podcast] Script generated`);
 
   const lines = parsePodcastScript(rawScript);
   logger.info(`[Podcast] Parsed ${lines.length} dialogue lines`);
@@ -188,7 +120,6 @@ export async function buildPodcastPipeline(
   return lines;
 }
 
-/** Select n evenly-spaced chunks from the array */
 function selectRepresentativeChunks(chunks: string[], n: number): string[] {
   if (chunks.length <= n) return chunks;
   const step = (chunks.length - 1) / (n - 1);

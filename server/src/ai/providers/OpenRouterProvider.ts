@@ -6,7 +6,7 @@ export class OpenRouterProvider extends OpenAICompatibleProvider {
     super({
       providerName: 'OpenRouter',
       baseUrl: env.OPENROUTER_BASE_URL,
-      apiKey: env.OPENROUTER_API_KEY,
+      apiKeys: env.OPENROUTER_API_KEYS,
       models: [
         { model: env.OPENROUTER_MODEL,               maxRetry: 2 },
         { model: 'mistralai/mistral-7b-instruct',    maxRetry: 1 },

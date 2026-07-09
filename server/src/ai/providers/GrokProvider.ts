@@ -3,12 +3,11 @@ import { env } from '../../config/env';
 
 export class GrokProvider extends OpenAICompatibleProvider {
   constructor() {
-    // Detect if using Groq (groq.com) or xAI (x.ai)
     const isGroq = env.GROK_BASE_URL.includes('groq.com');
     super({
       providerName: isGroq ? 'Groq' : 'Grok',
       baseUrl: env.GROK_BASE_URL,
-      apiKey: env.GROK_API_KEY,
+      apiKeys: env.GROK_API_KEYS,
       models: isGroq
         ? [
             { model: 'llama-3.3-70b-versatile', maxRetry: 2 },

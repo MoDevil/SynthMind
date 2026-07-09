@@ -6,7 +6,7 @@ export class SambaNovaProvider extends OpenAICompatibleProvider {
     super({
       providerName: 'SambaNova',
       baseUrl: env.SAMBANOVA_BASE_URL,
-      apiKey: env.SAMBANOVA_API_KEY,
+      apiKeys: env.SAMBANOVA_API_KEYS,
       models: [
         { model: 'Meta-Llama-3.3-70B-Instruct', maxRetry: 2 },
         { model: 'DeepSeek-V3-0324',             maxRetry: 1 },

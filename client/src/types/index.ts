@@ -57,7 +57,7 @@ export interface QuizQuestion {
 
 // Podcast types
 export interface PodcastLine {
-  speaker: 'HOST' | 'EXPERT';
+  speaker: 'ALEX' | 'MORGAN';
   text: string;
 }
 

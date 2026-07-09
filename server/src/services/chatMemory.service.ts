@@ -83,14 +83,17 @@ No markdown. No explanation. Only JSON.`,
  */
 export function buildChatContext(
   pdfTitle: string,
-  relevantChunks: Array<{ text: string; score: number }>,
+  relevantChunks: Array<{ text: string; score: number; pageNumber?: number }>,
   chatHistory: IChat[],
   memory: IChatMemory | undefined,
   userMessage: string
 ) {
-  // Build context from retrieved chunks only
+  // Build context from retrieved chunks with page references
   const context = relevantChunks
-    .map((c, i) => `[Excerpt ${i + 1}]\n${c.text}`)
+    .map((c, i) => {
+      const pageRef = c.pageNumber ? ` [Page ${c.pageNumber}]` : '';
+      return `[Excerpt ${i + 1}]${pageRef}\n${c.text}`;
+    })
     .join('\n\n---\n\n');
 
   // Build rolling memory block

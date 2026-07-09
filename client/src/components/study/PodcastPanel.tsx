@@ -11,7 +11,7 @@ interface PodcastPanelProps {
 }
 
 function ScriptLine({ line, isActive }: { line: PodcastLine; isActive: boolean }) {
-  const isHost = line.speaker === 'HOST';
+  const isHost = line.speaker === 'ALEX';
   return (
     <div className={`flex gap-3 transition-all duration-300 ${isActive ? 'opacity-100' : 'opacity-60'}`}>
       <div className={`shrink-0 px-2 py-1 rounded-md text-xs font-bold mt-0.5

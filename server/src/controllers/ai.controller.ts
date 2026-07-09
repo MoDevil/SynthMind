@@ -35,11 +35,10 @@ export async function chat(req: AuthRequest, res: Response, next: NextFunction):
 
     const pdf = await getPDFWithText(pdfId, userId);
 
-    // RAG: retrieve relevant chunks if embeddings are ready
-    let relevantChunks: Array<{ text: string; score: number }> = [];
+    let relevantChunks: Array<{ text: string; score: number; pageNumber?: number }> = [];
     if (pdf.embeddingsReady && pdf.chunks.length > 0) {
       const hits = await retrieveTopK(message, pdf.chunks, env.RAG_TOP_K);
-      relevantChunks = hits.map((h) => ({ text: h.text, score: h.score }));
+      relevantChunks = hits.map((h) => ({ text: h.text, score: h.score, pageNumber: h.pageNumber }));
 
       // Task 2 — RAG diagnostic logging
       const chunkTokenEstimate = relevantChunks.reduce((sum, c) => sum + Math.ceil(c.text.length / 4), 0);
@@ -52,8 +51,7 @@ export async function chat(req: AuthRequest, res: Response, next: NextFunction):
         `| total_context_tokens≈${chunkTokenEstimate + msgTokenEstimate}`
       );
     } else {
-      // Fallback: use first 6000 chars while embeddings build
-      relevantChunks = [{ text: pdf.extractedText.slice(0, 6000), score: 1 }];
+      relevantChunks = [{ text: pdf.extractedText.slice(0, 6000), score: 1, pageNumber: undefined }];
       const fallbackTokens = Math.ceil(Math.min(pdf.extractedText.length, 6000) / 4);
       logger.warn(`[RAG] Embeddings not ready — fallback text used (≈${fallbackTokens} tokens)`);
     }
@@ -152,7 +150,8 @@ export async function summarize(req: AuthRequest, res: Response, next: NextFunct
     }
 
     const messages = buildSummaryMessages(pdf.extractedText, type as SummaryType);
-    const response = await providerChain.chat(messages, { temperature: 0.3, maxTokens: 2048 });
+    const maxOutputTokens = type === 'detailed' ? 4096 : type === 'bullet' ? 2048 : 1024;
+    const response = await providerChain.chat(messages, { temperature: 0.3, maxTokens: maxOutputTokens });
 
     // Store in cache
     await PDF.findByIdAndUpdate(pdfId, { [cacheKey]: response.content });
@@ -338,25 +337,28 @@ export async function generateQuiz(req: AuthRequest, res: Response, next: NextFu
       [
         {
           role: 'system',
-          content: `You are an expert quiz generator. Create practice questions from the document.
-Output ONLY a valid JSON array of question objects. No markdown, no explanation, only JSON.
+          content: `You are an expert quiz generator. Create practice questions from the document below.
+Output ONLY a valid JSON array. No markdown, no explanation, only JSON.
 
-Each object must have:
+Each object:
 {
   "id": "q1",
-  "question": "The question text?",
-  "options": ["A) option1", "B) option2", "C) option3", "D) option4"],
+  "question": "Clear question testing understanding, not recall?",
+  "options": ["A) option", "B) option", "C) option", "D) option"],
   "correctAnswer": "A",
-  "explanation": "Brief explanation of why this is correct"
+  "explanation": "Why this is correct, referencing specific content from the document"
 }
 
-Generate ${questionCount} questions covering the most important concepts from the document.
-Make questions challenging but fair — test understanding, not trivia.
-Include a mix of definition, application, and reasoning questions.`,
+Generate ${questionCount} questions. Rules:
+- Test understanding, not trivia — questions should require thinking
+- Mix of definition, application, and reasoning
+- Each explanation must reference the specific concept from the document
+- Options must be plausible (not obviously wrong)
+- Never test information not present in the document`,
         },
         {
           role: 'user',
-          content: `Generate practice quiz questions from this document:\n\n${text}`,
+          content: `Document content:\n\n${text}`,
         },
       ],
       { temperature: 0.3, maxTokens: Math.min(3000 + questionCount * 200, 8000) }

@@ -13,6 +13,10 @@ function optional(key: string, defaultValue: string): string {
   return process.env[key] || defaultValue;
 }
 
+function parseKeys(raw: string): string[] {
+  return raw.split(',').map((k) => k.trim()).filter(Boolean);
+}
+
 export const env = {
   NODE_ENV: optional('NODE_ENV', 'development'),
   PORT: parseInt(optional('PORT', '5000'), 10),
@@ -28,30 +32,30 @@ export const env = {
   LOG_LEVEL: optional('LOG_LEVEL', 'info'),
 
   // HuggingFace — primary LLM + embeddings
-  HUGGINGFACE_API_KEY: optional('HUGGINGFACE_API_KEY', ''),
+  HUGGINGFACE_API_KEYS: parseKeys(optional('HUGGINGFACE_API_KEYS', optional('HUGGINGFACE_API_KEY', ''))),
   HUGGINGFACE_BASE_URL: optional('HUGGINGFACE_BASE_URL', 'https://router.huggingface.co/v1'),
   PRIMARY_MODEL: optional('PRIMARY_MODEL', 'deepseek-ai/DeepSeek-V4-Pro'),
   FALLBACK_MODEL_1: optional('FALLBACK_MODEL_1', 'Qwen/Qwen3.6-35B-A3B'),
   FALLBACK_MODEL_2: optional('FALLBACK_MODEL_2', 'zai-org/GLM-5.2'),
 
   // Cerebras
-  CEREBRAS_API_KEY: optional('CEREBRAS_API_KEY', ''),
+  CEREBRAS_API_KEYS: parseKeys(optional('CEREBRAS_API_KEYS', optional('CEREBRAS_API_KEY', ''))),
   CEREBRAS_BASE_URL: optional('CEREBRAS_BASE_URL', 'https://api.cerebras.ai/v1'),
 
   // SambaNova
-  SAMBANOVA_API_KEY: optional('SAMBANOVA_API_KEY', ''),
+  SAMBANOVA_API_KEYS: parseKeys(optional('SAMBANOVA_API_KEYS', optional('SAMBANOVA_API_KEY', ''))),
   SAMBANOVA_BASE_URL: optional('SAMBANOVA_BASE_URL', 'https://api.sambanova.ai/v1'),
 
   // Gemini
-  GEMINI_API_KEY: optional('GEMINI_API_KEY', ''),
+  GEMINI_API_KEYS: parseKeys(optional('GEMINI_API_KEYS', optional('GEMINI_API_KEY', ''))),
   GEMINI_BASE_URL: optional('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta/openai'),
 
   // Grok
-  GROK_API_KEY: optional('GROK_API_KEY', ''),
+  GROK_API_KEYS: parseKeys(optional('GROK_API_KEYS', optional('GROK_API_KEY', ''))),
   GROK_BASE_URL: optional('GROK_BASE_URL', 'https://api.groq.com/openai/v1'),
 
   // OpenRouter
-  OPENROUTER_API_KEY: optional('OPENROUTER_API_KEY', ''),
+  OPENROUTER_API_KEYS: parseKeys(optional('OPENROUTER_API_KEYS', optional('OPENROUTER_API_KEY', ''))),
   OPENROUTER_BASE_URL: optional('OPENROUTER_BASE_URL', 'https://openrouter.ai/api/v1'),
   OPENROUTER_MODEL: optional('OPENROUTER_MODEL', 'deepseek/deepseek-chat'),
 

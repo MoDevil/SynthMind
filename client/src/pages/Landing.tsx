@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Brain, Zap, BookOpen, Network, Mic, ArrowRight, Sparkles, Shield, FileText } from 'lucide-react';
+import { Brain, Network, Mic, ArrowRight, Shield, FileText } from 'lucide-react';
 
 const features = [
   {
@@ -58,11 +58,6 @@ export function Landing() {
 
       {/* Hero */}
       <section className="relative z-10 max-w-5xl mx-auto text-center px-6 pt-24 pb-16">
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-brand-700/50 bg-brand-900/20 text-brand-300 text-xs font-medium mb-8 animate-fade-in">
-          <Sparkles className="w-3.5 h-3.5" />
-          Powered by DeepSeek, Gemini & more
-        </div>
-
         <h1 className="text-5xl md:text-7xl font-extrabold text-white leading-tight tracking-tight mb-6 animate-slide-up">
           Study Smarter with{' '}
           <span className="bg-gradient-to-r from-brand-400 via-purple-400 to-brand-300 bg-clip-text text-transparent">

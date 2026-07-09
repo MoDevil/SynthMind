@@ -5,6 +5,7 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { PDF } from '../models/PDF';
 import { storageService } from '../services/storage/LocalStorageService';
 import { extractTextFromPDF } from '../services/pdf.service';
+import { chunkTextWithPages, embedBatch, estimateTokens } from '../services/embeddings.service';
 import { createError } from '../middleware/error.middleware';
 import { logger } from '../utils/logger';
 
@@ -33,13 +34,12 @@ export async function uploadPDF(req: AuthRequest, res: Response, next: NextFunct
         const absPath = storageService.getAbsolutePath(file.filename);
         const result = await extractTextFromPDF(absPath);
 
-        // Mark text extracted immediately so user can interact
         await PDF.findByIdAndUpdate(pdf._id, {
           extractedText: result.text,
           pageCount: result.pageCount,
           status: 'ready',
         });
-        logger.info(`[PDFController] Text extracted for ${pdf._id} (${result.pageCount} pages)`);
+        logger.info(`[PDFController] Text extracted for ${pdf._id} (${result.pageCount} pages)${result.ocrUsed ? ' [OCR used]' : ''}`);
 
         // Build RAG chunks + embeddings in background (non-blocking for user)
         buildEmbeddings(pdf._id.toString(), result.text).catch((err) => {
@@ -73,26 +73,26 @@ export async function uploadPDF(req: AuthRequest, res: Response, next: NextFunct
   }
 }
 
-/** Build semantic chunks and embeddings for a PDF, store in DB */
 async function buildEmbeddings(pdfId: string, text: string): Promise<void> {
-  const { chunkText, embedBatch, estimateTokens } = await import('../services/embeddings.service');
-  const chunks = chunkText(text);
-  logger.info(`[RAG] Building embeddings for ${pdfId}: ${chunks.length} chunks`);
+  const pageChunks = chunkTextWithPages(text);
+  const chunkTexts = pageChunks.map((c) => c.text);
+  logger.info(`[RAG] Building embeddings for ${pdfId}: ${chunkTexts.length} chunks`);
 
-  const embeddings = await embedBatch(chunks, 3); // max 3 concurrent HF calls
+  const embeddings = await embedBatch(chunkTexts, 3);
 
-  const chunkDocs = chunks.map((text, i) => ({
+  const chunkDocs = pageChunks.map((pc, i) => ({
     index: i,
-    text,
-    tokens: estimateTokens(text),
+    text: pc.text,
+    tokens: estimateTokens(pc.text),
     embedding: embeddings[i],
+    pageNumber: pc.pageNumber ?? undefined,
   }));
 
   await PDF.findByIdAndUpdate(pdfId, {
     chunks: chunkDocs,
     embeddingsReady: true,
   });
-  logger.info(`[RAG] Embeddings stored for ${pdfId}: ${chunks.length} chunks`);
+  logger.info(`[RAG] Embeddings stored for ${pdfId}: ${chunkDocs.length} chunks`);
 }
 
 export async function listPDFs(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
@@ -256,23 +256,11 @@ export async function servePDFFile(req: AuthRequest, res: Response, next: NextFu
     }
 
     const absPath = storageService.getAbsolutePath(pdf.filePath);
-    console.log('[servePDFFile] Requesting PDF:', pdf.originalName);
-    console.log('[servePDFFile] Absolute path:', absPath);
-    console.log('[servePDFFile] File exists:', require('fs').existsSync(absPath));
-    if (require('fs').existsSync(absPath)) {
-      console.log('[servePDFFile] File size:', require('fs').statSync(absPath).size);
-    }
     res.setHeader('Content-Type', 'application/octet-stream');
     res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(pdf.originalName)}"`);
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Cache-Control', 'private, no-transform');
-    res.sendFile(absPath, (err) => {
-      if (err) {
-        console.error('[servePDFFile] Error sending file:', err);
-      } else {
-        console.log('[servePDFFile] File sent successfully');
-      }
-    });
+    res.sendFile(absPath);
   } catch (error) {
     next(error);
   }

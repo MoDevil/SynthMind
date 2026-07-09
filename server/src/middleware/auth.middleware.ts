@@ -22,7 +22,7 @@ export async function authenticate(
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, env.JWT_SECRET) as { userId: string };
 
-    const user = await User.findById(decoded.userId).select('+password');
+    const user = await User.findById(decoded.userId);
     if (!user) {
       res.status(401).json({ success: false, message: 'User not found' });
       return;

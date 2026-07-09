@@ -1,10 +1,10 @@
 export function buildMindMapMessages(pdfText: string) {
-  const pdfContent = pdfText.slice(0, 16_000); // ~4k tokens — enough for structure
+  const pdfContent = pdfText.slice(0, 16_000);
 
   return [
     {
       role: 'system' as const,
-      content: `You are an expert at analyzing documents and creating structured mind maps. 
+      content: `You are an expert at analyzing documents and creating structured mind maps.
 You must respond ONLY with a valid JSON object. No markdown, no explanation, no code blocks — ONLY raw JSON.`,
     },
     {
@@ -31,13 +31,14 @@ The JSON must follow this exact structure:
 }
 
 Rules:
-- The root node should be the main topic of the PDF
-- Create 4-8 main branches for major themes/sections
-- Each branch can have 2-5 sub-nodes
-- Maximum 3 levels deep
-- Labels should be short (2-6 words)
-- IDs must be unique strings
+- The root node is the main topic of the PDF
+- Create 5-9 main branches covering ALL major sections
+- Each branch has 2-5 sub-nodes for specific subtopics
+- Maximum 3 levels deep for readability
+- Labels must be short (2-5 words), descriptive, unique
+- IDs must be unique strings using hyphenated hierarchy
 - Every node must have a "children" array (empty if no children)
+- Cover the entire document — don't skip important sections
 
 PDF CONTENT:
 ${pdfContent}`,
@@ -52,7 +53,6 @@ export interface MindMapNode {
 }
 
 export function parseMindMapResponse(raw: string): MindMapNode {
-  // Strip markdown code blocks if AI wraps in them
   let cleaned = raw.trim();
   if (cleaned.startsWith('```')) {
     cleaned = cleaned.replace(/^```[a-z]*\n?/, '').replace(/\n?```$/, '').trim();

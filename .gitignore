@@ -92,6 +92,11 @@ Thumbs.db
 dump.rdb
 
 ########################################
+# Test PDFs (large binaries, not for version control)
+########################################
+TEST PDFs/
+
+########################################
 # Local Databases
 ########################################
 *.sqlite

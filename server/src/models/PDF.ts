@@ -14,6 +14,7 @@ export interface IChunk {
   text: string;
   tokens: number;
   embedding: number[];
+  pageNumber?: number;
 }
 
 /** Structured rolling memory for chat */
@@ -72,6 +73,7 @@ const chunkSchema = new Schema<IChunk>(
     text:      { type: String, required: true },
     tokens:    { type: Number, required: true },
     embedding: { type: [Number], required: true },
+    pageNumber: { type: Number },
   },
   { _id: false }
 );

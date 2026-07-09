@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import ReactFlow, {
   Node,
   Edge,
@@ -8,6 +8,7 @@ import ReactFlow, {
   useNodesState,
   useEdgesState,
   BackgroundVariant,
+  MarkerType,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import { Network, Loader2, RefreshCw, Maximize2, Minimize2 } from 'lucide-react';
@@ -21,57 +22,95 @@ interface MindMapPanelProps {
   onCacheUpdate: (key: string, value: string) => void;
 }
 
-interface LayoutNode {
+interface TreeNode {
+  id: string;
+  label: string;
+  children: TreeNode[];
+  width: number;
+}
+
+const COLORS = [
+  { bg: '#6366f1', border: '#818cf8', text: '#ffffff' },
+  { bg: '#2563eb', border: '#60a5fa', text: '#dbeafe' },
+  { bg: '#059669', border: '#34d399', text: '#d1fae5' },
+  { bg: '#d97706', border: '#fbbf24', text: '#fffbeb' },
+];
+
+const VERTICAL_GAP = 20;
+const HORIZONTAL_GAP = 180;
+const NODE_HEIGHT = 36;
+
+function calcWidth(label: string): number {
+  return Math.max(100, label.length * 9 + 24);
+}
+
+function buildTree(node: MindMapNode): TreeNode {
+  const children = (node.children || []).map(buildTree);
+  return {
+    id: node.id,
+    label: node.label,
+    children,
+    width: calcWidth(node.label),
+  };
+}
+
+interface LayoutPoint {
   id: string;
   label: string;
   x: number;
   y: number;
   depth: number;
+  width: number;
 }
 
-function flattenTree(node: MindMapNode, depth = 0, x = 0, y = 0, childIndex = 0, totalSiblings = 1): LayoutNode[] {
-  const VERTICAL_GAP = 80;
-  const HORIZONTAL_GAP = 220;
-  
-  const offsetY = y + childIndex * VERTICAL_GAP - ((totalSiblings - 1) * VERTICAL_GAP) / 2;
-  const current: LayoutNode = { id: node.id, label: node.label, x, y: offsetY, depth };
-  
-  const children = node.children || [];
-  const childNodes = children.flatMap((child, i) =>
-    flattenTree(child, depth + 1, x + HORIZONTAL_GAP, offsetY, i, children.length)
-  );
-  
-  return [current, ...childNodes];
+function layoutTree(node: TreeNode, depth = 0): { points: LayoutPoint[]; height: number } {
+  if (node.children.length === 0) {
+    return {
+      points: [{ id: node.id, label: node.label, x: depth * HORIZONTAL_GAP, y: 0, depth, width: node.width }],
+      height: NODE_HEIGHT,
+    };
+  }
+
+  const childLayouts = node.children.map((child) => layoutTree(child, depth + 1));
+  const totalHeight = childLayouts.reduce((sum, l) => sum + l.height, 0) + (node.children.length - 1) * VERTICAL_GAP;
+  let currentY = -totalHeight / 2;
+
+  const points: LayoutPoint[] = [
+    { id: node.id, label: node.label, x: depth * HORIZONTAL_GAP, y: 0, depth, width: node.width },
+  ];
+
+  for (const layout of childLayouts) {
+    for (const p of layout.points) {
+      points.push({ ...p, y: p.y + currentY + layout.height / 2 });
+    }
+    currentY += layout.height + VERTICAL_GAP;
+  }
+
+  return { points, height: totalHeight };
 }
 
 function buildFlow(root: MindMapNode): { nodes: Node[]; edges: Edge[] } {
-  const flat = flattenTree(root, 0, 80, 300);
+  const tree = buildTree(root);
+  const { points } = layoutTree(tree);
 
-  const colorsByDepth = [
-    { bg: '#4040cb', border: '#6272f2', text: '#ffffff' },
-    { bg: '#1e3a5f', border: '#3b82f6', text: '#bfdbfe' },
-    { bg: '#1a2f1a', border: '#16a34a', text: '#bbf7d0' },
-    { bg: '#3b1f0f', border: '#ea580c', text: '#fed7aa' },
-  ];
-
-  const nodes: Node[] = flat.map((n) => {
-    const c = colorsByDepth[Math.min(n.depth, 3)];
+  const nodes: Node[] = points.map((p) => {
+    const c = COLORS[Math.min(p.depth, 3)];
     return {
-      id: n.id,
-      position: { x: n.x, y: n.y },
-      data: { label: n.label },
+      id: p.id,
+      position: { x: p.x, y: p.y },
+      data: { label: p.label },
       style: {
         background: c.bg,
         border: `1px solid ${c.border}`,
         color: c.text,
-        borderRadius: n.depth === 0 ? '12px' : '8px',
-        padding: n.depth === 0 ? '10px 20px' : '6px 14px',
-        fontSize: n.depth === 0 ? '14px' : '12px',
-        fontWeight: n.depth === 0 ? '700' : '500',
+        borderRadius: p.depth === 0 ? '10px' : '8px',
+        padding: p.depth === 0 ? '8px 20px' : '6px 14px',
+        fontSize: p.depth === 0 ? '13px' : '12px',
+        fontWeight: p.depth === 0 ? '700' : '500',
         fontFamily: 'Inter, sans-serif',
-        minWidth: n.depth === 0 ? '140px' : '100px',
+        minWidth: `${p.width}px`,
         textAlign: 'center' as const,
-        boxShadow: n.depth === 0 ? '0 0 20px rgba(98,114,242,0.3)' : 'none',
+        boxShadow: p.depth === 0 ? '0 0 16px rgba(99,102,241,0.35)' : '0 2px 6px rgba(0,0,0,0.3)',
       },
     };
   });
@@ -84,8 +123,8 @@ function buildFlow(root: MindMapNode): { nodes: Node[]; edges: Edge[] } {
         source: node.id,
         target: child.id,
         type: 'smoothstep',
-        style: { stroke: '#334155', strokeWidth: 1.5 },
-        animated: false,
+        style: { stroke: '#475569', strokeWidth: 1.5 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: '#475569', width: 14, height: 14 },
       });
       addEdges(child);
     });
@@ -103,7 +142,6 @@ export function MindMapPanel({ pdfId, pdf, onCacheUpdate }: MindMapPanelProps) {
   const [fullscreen, setFullscreen] = useState(false);
   const { toast } = useToast();
 
-  // Auto-load cached mind map
   useEffect(() => {
     if (pdf.cachedMindMap) {
       try {
@@ -134,6 +172,28 @@ export function MindMapPanel({ pdfId, pdf, onCacheUpdate }: MindMapPanelProps) {
       setLoading(false);
     }
   }, [pdfId, setNodes, setEdges, toast, onCacheUpdate]);
+
+  const renderFlow = (inline = false) => (
+    <ReactFlow
+      nodes={nodes}
+      edges={edges}
+      onNodesChange={onNodesChange}
+      onEdgesChange={onEdgesChange}
+      fitView
+      fitViewOptions={{ padding: inline ? 0.2 : 0.1 }}
+      attributionPosition="bottom-left"
+      minZoom={0.3}
+      maxZoom={2}
+    >
+      <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#1e293b" />
+      <Controls style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }} />
+      <MiniMap
+        style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '8px' }}
+        nodeColor="#6366f1"
+        maskColor="rgba(0,0,0,0.4)"
+      />
+    </ReactFlow>
+  );
 
   return (
     <div className="flex flex-col h-full">
@@ -181,28 +241,9 @@ export function MindMapPanel({ pdfId, pdf, onCacheUpdate }: MindMapPanelProps) {
           </div>
         )}
 
-        {generated && !loading && (
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            fitView
-            fitViewOptions={{ padding: 0.2 }}
-            attributionPosition="bottom-left"
-          >
-            <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#1e293b" />
-            <Controls style={{ background: '#1e293b', border: '1px solid #334155' }} />
-            <MiniMap
-              style={{ background: '#0f172a', border: '1px solid #1e293b' }}
-              nodeColor="#4040cb"
-              maskColor="rgba(0,0,0,0.3)"
-            />
-          </ReactFlow>
-        )}
+        {generated && !loading && renderFlow(true)}
       </div>
 
-      {/* Fullscreen overlay */}
       {fullscreen && generated && !loading && (
         <div className="fixed inset-0 z-50 bg-surface-950 flex flex-col">
           <div className="flex items-center justify-between px-4 py-3 border-b border-surface-800 bg-surface-950/90 backdrop-blur-md">
@@ -210,33 +251,12 @@ export function MindMapPanel({ pdfId, pdf, onCacheUpdate }: MindMapPanelProps) {
               <Network className="w-4 h-4 text-emerald-400" />
               <span className="text-sm font-medium text-white">Mind Map — Fullscreen</span>
             </div>
-            <button
-              onClick={() => setFullscreen(false)}
-              className="btn-ghost py-1.5 px-3"
-            >
+            <button onClick={() => setFullscreen(false)} className="btn-ghost py-1.5 px-3">
               <Minimize2 className="w-4 h-4" />
               Exit
             </button>
           </div>
-          <div className="flex-1">
-            <ReactFlow
-              nodes={nodes}
-              edges={edges}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
-              fitView
-              fitViewOptions={{ padding: 0.1 }}
-              attributionPosition="bottom-left"
-            >
-              <Background variant={BackgroundVariant.Dots} gap={30} size={1.5} color="#1e293b" />
-              <Controls style={{ background: '#1e293b', border: '1px solid #334155' }} />
-              <MiniMap
-                style={{ background: '#0f172a', border: '1px solid #1e293b' }}
-                nodeColor="#4040cb"
-                maskColor="rgba(0,0,0,0.3)"
-              />
-            </ReactFlow>
-          </div>
+          <div className="flex-1">{renderFlow(false)}</div>
         </div>
       )}
     </div>
